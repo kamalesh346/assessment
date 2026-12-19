@@ -1,0 +1,52 @@
+# Design: <your name or team name>
+
+Copy this file to `DESIGN.md` in the project folder and keep it to about two
+pages. Write the plan for each spec **before** you code it, then update it with
+what you actually did.
+
+## 1. System overview
+
+A diagram of the flow as you built it (Mermaid or an image), plus two or three
+sentences on anything you changed from `docs/architecture.md`.
+
+## 2. Prompts
+
+- Prompt versions you created and why (for example, `system_v2`: what changed).
+- One example where the prompt alone was not enough and you enforced a rule in code.
+
+## 3. Retrieval
+
+- Chunk size and overlap, and why they suit these documents:
+  - `max_chars = 500`, `overlap = 80`. Policy sections in `data/documents/*.md` are short, self-contained rules (typically 1–4 sentences, 150–450 characters). A 500-character limit keeps most rules in a single chunk with their exact section citation, while splitting longer sections at sentence boundaries (`split_sentences`). An 80-character sentence-level overlap preserves 1–2 trailing sentences of context across multi-chunk sections without crossing section boundaries.
+- `alpha` and `min_score`, with three matching and two non-matching queries and their scores.
+
+## 4. Per-spec plan
+
+For each core spec, and each stretch spec you attempt, three to five lines:
+
+| Spec | Cause (bugs) or approach (features) | Files changed | Edge cases handled |
+|---|---|---|---|
+| SPEC-01 | `resolve_student_id` trusted model-supplied `student_id` without checking `ctx.student_id` or logging a guardrail event; `MemoryStore.recent_tickets` omitted `WHERE student_id = ?`. | `guardrails/access.py`, `memory/store.py` | Missing, empty, whitespace-only, and mixed-case IDs for the signed-in student; `ACCESS_DENIED` + `guardrail` (`student_isolation`) trace without leaking target data; SQL filtering per student. |
+| SPEC-02 | `chunk_markdown` never flushed the final buffer, didn't flush on heading changes (mislabeling sections), used character-slice `buffer[-overlap:]` (mid-word starts), and split by line instead of sentences. | `rag/chunker.py` | Final section flush; text under `#` title kept as own section; sentence-boundary splitting via `split_sentences`; word-boundary splitting only for single sentences > `max_chars`; whole-sentence overlap capped by `overlap` and `max_chars` with >=1 new sentence per chunk. |
+| SPEC-03 | | | |
+| SPEC-04 | | | |
+| SPEC-05 | | | |
+| SPEC-06 | | | |
+| SPEC-07 | | | |
+| SPEC-08 | | | |
+| SPEC-09 | | | |
+| SPEC-10 | | | |
+
+## 5. Voice flow
+
+Which STT and TTS you used, how you measured confidence, and what happens on errors.
+
+## 6. Failure and approval paths
+
+What the student sees when a tool fails, when they decline an action, and when
+their reply is unclear.
+
+## 7. Known weaknesses
+
+Where your agent still fails. Be specific; this list is the starting point for
+the LLM Evals module.
