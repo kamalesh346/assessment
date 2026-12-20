@@ -29,6 +29,7 @@ For each core spec, and each stretch spec you attempt, three to five lines:
 | SPEC-01 | `resolve_student_id` trusted model-supplied `student_id` without checking `ctx.student_id` or logging a guardrail event; `MemoryStore.recent_tickets` omitted `WHERE student_id = ?`. | `guardrails/access.py`, `memory/store.py` | Missing, empty, whitespace-only, and mixed-case IDs for the signed-in student; `ACCESS_DENIED` + `guardrail` (`student_isolation`) trace without leaking target data; SQL filtering per student. |
 | SPEC-02 | `chunk_markdown` never flushed the final buffer, didn't flush on heading changes (mislabeling sections), used character-slice `buffer[-overlap:]` (mid-word starts), and split by line instead of sentences. | `rag/chunker.py` | Final section flush; text under `#` title kept as own section; sentence-boundary splitting via `split_sentences`; word-boundary splitting only for single sentences > `max_chars`; whole-sentence overlap capped by `overlap` and `max_chars` with >=1 new sentence per chunk. |
 | SPEC-03 | `Agent.run_turn` only executed `response.tool_calls[0]`, tagged the tool message with `response.tool_calls[-1].id`, and raised `RuntimeError` at `max_steps`. | `agent_loop/loop.py` | Iterates all `response.tool_calls` in order using each `call.id`; on `needs_approval`, emits `SKIPPED_AWAITING_APPROVAL` tool messages for later calls; returns `STEP_LIMIT_REPLY` with status `step_limit` at `max_steps`. |
+| SPEC-04 | `parse_decision` used substring matching and checked approve before deny; `ApprovalGate` cached tool names globally across sessions; `_resolve_pending` never counted unclear replies; `AgentResult.pending_action` shared the mutable `session.pending_action` object. | `guardrails/approval.py`, `agent_loop/loop.py` | Whole-word/phrase regex with deny-first precedence; every `requires_approval` call asks every time; `deepcopy` on `pending_action` returned in `AgentResult`; `unclear_replies` cancels with `NO_CONFIRMATION` on the 3rd unclear reply. |
 | SPEC-04 | | | |
 | SPEC-05 | | | |
 | SPEC-06 | | | |
@@ -45,6 +46,11 @@ Which STT and TTS you used, how you measured confidence, and what happens on err
 
 What the student sees when a tool fails, when they decline an action, and when
 their reply is unclear.
+
+- **Approval vocabulary (`parse_decision`):**
+  - **Approve:** `yes`, `ok`, `okay`, `sure`, `confirm`, `go ahead`, `proceed` (matched as whole words/phrases).
+  - **Deny:** `no`, `nope`, `don't`, `do not`, `cancel`, `stop`, `decline`, `never mind` (checked before approve so any refusal signal wins).
+  - **Ambiguous case:** A reply like *"yes, no problem"* contains `"no"` and is conservatively treated as `deny` because refusal signals take precedence over approval; conversely, hedged replies like *"I guess so"* or *"maybe"* contain neither set of keywords and are treated as `unclear`, prompting a `"yes or no"` clarification (cancelling with `NO_CONFIRMATION` after 3 unclear replies).
 
 ## 7. Known weaknesses
 
