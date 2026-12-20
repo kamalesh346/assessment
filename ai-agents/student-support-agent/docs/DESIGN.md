@@ -28,7 +28,7 @@ For each core spec, and each stretch spec you attempt, three to five lines:
 |---|---|---|---|
 | SPEC-01 | `resolve_student_id` trusted model-supplied `student_id` without checking `ctx.student_id` or logging a guardrail event; `MemoryStore.recent_tickets` omitted `WHERE student_id = ?`. | `guardrails/access.py`, `memory/store.py` | Missing, empty, whitespace-only, and mixed-case IDs for the signed-in student; `ACCESS_DENIED` + `guardrail` (`student_isolation`) trace without leaking target data; SQL filtering per student. |
 | SPEC-02 | `chunk_markdown` never flushed the final buffer, didn't flush on heading changes (mislabeling sections), used character-slice `buffer[-overlap:]` (mid-word starts), and split by line instead of sentences. | `rag/chunker.py` | Final section flush; text under `#` title kept as own section; sentence-boundary splitting via `split_sentences`; word-boundary splitting only for single sentences > `max_chars`; whole-sentence overlap capped by `overlap` and `max_chars` with >=1 new sentence per chunk. |
-| SPEC-03 | | | |
+| SPEC-03 | `Agent.run_turn` only executed `response.tool_calls[0]`, tagged the tool message with `response.tool_calls[-1].id`, and raised `RuntimeError` at `max_steps`. | `agent_loop/loop.py` | Iterates all `response.tool_calls` in order using each `call.id`; on `needs_approval`, emits `SKIPPED_AWAITING_APPROVAL` tool messages for later calls; returns `STEP_LIMIT_REPLY` with status `step_limit` at `max_steps`. |
 | SPEC-04 | | | |
 | SPEC-05 | | | |
 | SPEC-06 | | | |

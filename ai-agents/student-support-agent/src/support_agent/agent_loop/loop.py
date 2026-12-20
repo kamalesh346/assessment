@@ -10,6 +10,7 @@ One call to `run_turn` handles one message from the student:
 
 from __future__ import annotations
 
+import json
 from dataclasses import dataclass, field
 from datetime import date
 
@@ -130,25 +131,39 @@ class Agent:
                 return self._finish(trace, reply, "answered", tools_used=tools_used)
 
             session.history.append(assistant_message(response))
-            call = response.tool_calls[0]
-            tool = self.registry.get(call.name)
-            requires_approval = bool(tool and tool.requires_approval)
-            if self.approval_gate.needs_approval(call, requires_approval):
-                pending = PendingAction.from_call(call, describe_action(call.name, call.arguments))
-                session.pending_action = pending
-                trace.event("approval_requested", action=pending.__dict__)
-                return self._finish(
-                    trace, approval_question(pending), "awaiting_approval",
-                    pending=pending, tools_used=tools_used,
+            for idx, call in enumerate(response.tool_calls):
+                tool = self.registry.get(call.name)
+                requires_approval = bool(tool and tool.requires_approval)
+                if self.approval_gate.needs_approval(call, requires_approval):
+                    pending = PendingAction.from_call(
+                        call, describe_action(call.name, call.arguments)
+                    )
+                    session.pending_action = pending
+                    trace.event("approval_requested", action=pending.__dict__)
+                    for skipped in response.tool_calls[idx + 1 :]:
+                        session.history.append(
+                            tool_message(
+                                skipped.id,
+                                skipped.name,
+                                _skipped_tool_content(),
+                            )
+                        )
+                    return self._finish(
+                        trace,
+                        approval_question(pending),
+                        "awaiting_approval",
+                        pending=pending,
+                        tools_used=tools_used,
+                    )
+                result = self.executor.execute(call, ctx)
+                tools_used.append(call.name)
+                trace.event("tool_call", **result.to_trace())
+                session.history.append(
+                    tool_message(call.id, call.name, result.content())
                 )
-            result = self.executor.execute(call, ctx)
-            tools_used.append(call.name)
-            trace.event("tool_call", **result.to_trace())
-            session.history.append(
-                tool_message(response.tool_calls[-1].id, call.name, result.content())
-            )
 
-        raise RuntimeError(f"Agent did not finish within {self.max_steps} steps")
+        session.history.append({"role": "assistant", "content": STEP_LIMIT_REPLY})
+        return self._finish(trace, STEP_LIMIT_REPLY, "step_limit", tools_used=tools_used)
 
     # --------------------------------------------------------------- helpers
 
@@ -227,4 +242,17 @@ class Agent:
             pending_action=pending,
             tools_used=list(tools_used or []),
         )
+
+
+def _skipped_tool_content() -> str:
+    return json.dumps(
+        {
+            "ok": False,
+            "error": {
+                "code": "SKIPPED_AWAITING_APPROVAL",
+                "message": "Skipped while awaiting student approval for an earlier action.",
+                "retryable": False,
+            },
+        }
+    )
 
