@@ -34,6 +34,7 @@ For each core spec, and each stretch spec you attempt, three to five lines:
 | SPEC-03 | `Agent.run_turn` only executed `response.tool_calls[0]`, tagged the tool message with `response.tool_calls[-1].id`, and raised `RuntimeError` at `max_steps`. | `agent_loop/loop.py` | Iterates all `response.tool_calls` in order using each `call.id`; on `needs_approval`, emits `SKIPPED_AWAITING_APPROVAL` tool messages for later calls; returns `STEP_LIMIT_REPLY` with status `step_limit` at `max_steps`. |
 | SPEC-04 | `parse_decision` used substring matching and checked approve before deny; `ApprovalGate` cached tool names globally across sessions; `_resolve_pending` never counted unclear replies; `AgentResult.pending_action` shared the mutable `session.pending_action` object. | `guardrails/approval.py`, `agent_loop/loop.py` | Whole-word/phrase regex with deny-first precedence; every `requires_approval` call asks every time; `deepcopy` on `pending_action` returned in `AgentResult`; `unclear_replies` cancels with `NO_CONFIRMATION` on the 3rd unclear reply. |
 | SPEC-05 | Implemented Okapi BM25 (`BM25Index`), `HybridRetriever` blending cosine + scaled BM25 with `min_score` filtering and per-section deduplication, `verify_citations`, grounding trace events in `Agent.run_turn`, and switched default retriever to `hybrid`. | `rag/bm25.py`, `rag/retriever.py`, `guardrails/grounding.py`, `agent_loop/loop.py`, `config.py` | Empty queries/corpora, zero `doc_len`/`avg_len`, off-topic queries below `min_score`, at most one chunk per `section_id`, stripping unretrieved citations, replacing answers with only invented citations with `NOT_FOUND_REPLY`. |
+| SPEC-06 | `ToolExecutor.execute` lacked schema validation, per-call timeouts, retry/backoff for transient errors, `TOOL_UNAVAILABLE` fallbacks, and safe `INTERNAL_ERROR` handling. | `tools/executor.py` | Required/type/enum/min/max validation (`bool` != `int`); non-blocking `ThreadPoolExecutor` timeout as `ToolTimeout`; exponential backoff retries for `retryable=True` errors; stripping exception messages from `INTERNAL_ERROR`. |
 | SPEC-04 | | | |
 | SPEC-05 | | | |
 | SPEC-06 | | | |
@@ -51,6 +52,7 @@ Which STT and TTS you used, how you measured confidence, and what happens on err
 What the student sees when a tool fails, when they decline an action, and when
 their reply is unclear.
 
+- **Tool failure path:** Invalid arguments are rejected before execution (`INVALID_ARGUMENTS`). Transient failures and timeouts retry up to `max_retries` with backoff `(0.5, 1.0)` before returning `TOOL_UNAVAILABLE` with a `fallback` instruction so the model apologizes and offers a next step (e.g., raising a support ticket). Unexpected exceptions return `INTERNAL_ERROR` without exposing raw exception text.
 - **Approval vocabulary (`parse_decision`):**
   - **Approve:** `yes`, `ok`, `okay`, `sure`, `confirm`, `go ahead`, `proceed` (matched as whole words/phrases).
   - **Deny:** `no`, `nope`, `don't`, `do not`, `cancel`, `stop`, `decline`, `never mind` (checked before approve so any refusal signal wins).
