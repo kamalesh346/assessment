@@ -11,8 +11,10 @@ sentences on anything you changed from `docs/architecture.md`.
 
 ## 2. Prompts
 
-- Prompt versions you created and why (for example, `system_v2`: what changed).
-- One example where the prompt alone was not enough and you enforced a rule in code.
+- Prompt versions you created and why (for example, `system_v2`: what changed):
+  - `router_v2.md` (keeping `router_v1.md` unchanged): `router_v1` could misroute attendance condonation as `admin` (confusing it with leave), confuse fee-status checks (`admin`) with fee waivers/instalments (`escalate`), and guess a route for vague one-word messages like `"status"`. `router_v2` adds explicit disambiguation rules and examples for those boundary cases.
+- One example where the prompt alone was not enough and you enforced a rule in code:
+  - Student data isolation (`SPEC-01`): even if the system prompt forbids reading another student's records, prompt injection can cause the model to pass another student's `student_id`, so `resolve_student_id` enforces `ctx.student_id` in Python.
 
 ## 3. Retrieval
 
@@ -35,6 +37,7 @@ For each core spec, and each stretch spec you attempt, three to five lines:
 | SPEC-04 | `parse_decision` used substring matching and checked approve before deny; `ApprovalGate` cached tool names globally across sessions; `_resolve_pending` never counted unclear replies; `AgentResult.pending_action` shared the mutable `session.pending_action` object. | `guardrails/approval.py`, `agent_loop/loop.py` | Whole-word/phrase regex with deny-first precedence; every `requires_approval` call asks every time; `deepcopy` on `pending_action` returned in `AgentResult`; `unclear_replies` cancels with `NO_CONFIRMATION` on the 3rd unclear reply. |
 | SPEC-05 | Implemented Okapi BM25 (`BM25Index`), `HybridRetriever` blending cosine + scaled BM25 with `min_score` filtering and per-section deduplication, `verify_citations`, grounding trace events in `Agent.run_turn`, and switched default retriever to `hybrid`. | `rag/bm25.py`, `rag/retriever.py`, `guardrails/grounding.py`, `agent_loop/loop.py`, `config.py` | Empty queries/corpora, zero `doc_len`/`avg_len`, off-topic queries below `min_score`, at most one chunk per `section_id`, stripping unretrieved citations, replacing answers with only invented citations with `NOT_FOUND_REPLY`. |
 | SPEC-06 | `ToolExecutor.execute` lacked schema validation, per-call timeouts, retry/backoff for transient errors, `TOOL_UNAVAILABLE` fallbacks, and safe `INTERNAL_ERROR` handling. | `tools/executor.py` | Required/type/enum/min/max validation (`bool` != `int`); non-blocking `ThreadPoolExecutor` timeout as `ToolTimeout`; exponential backoff retries for `retryable=True` errors; stripping exception messages from `INTERNAL_ERROR`. |
+| SPEC-10 | Implemented `Router.route` with JSON extraction, schema validation, one repair attempt, `MIN_CONFIDENCE` fallback, `router_v2.md`, and `Agent.run_turn` route scoping, `clarify`, and `escalate` handling. | `agent_loop/router.py`, `agent_loop/loop.py`, `memory/session.py`, `prompts/router_v2.md` | JSON inside prose or code fences; boolean `confidence` rejected; 1 repair call then `clarify` (confidence `0.0`); router skipped while `pending_action` is set while preserving `active_route` tool scoping. |
 | SPEC-04 | | | |
 | SPEC-05 | | | |
 | SPEC-06 | | | |
