@@ -18,7 +18,10 @@ sentences on anything you changed from `docs/architecture.md`.
 
 - Chunk size and overlap, and why they suit these documents:
   - `max_chars = 500`, `overlap = 80`. Policy sections in `data/documents/*.md` are short, self-contained rules (typically 1–4 sentences, 150–450 characters). A 500-character limit keeps most rules in a single chunk with their exact section citation, while splitting longer sections at sentence boundaries (`split_sentences`). An 80-character sentence-level overlap preserves 1–2 trailing sentences of context across multi-chunk sections without crossing section boundaries.
-- `alpha` and `min_score`, with three matching and two non-matching queries and their scores.
+- `alpha` and `min_score`, with three matching and two non-matching queries and their scores:
+  - `alpha = 0.5`, `min_score = 0.15` (and `bm25_scale = 4.0`). Equal weighting balances `HashingEmbedder` cosine similarity (which captures unigram/bigram overlap) with Okapi BM25 (which boosts rare exact terms like `"Form AC-7"`). `min_score = 0.15` sits cleanly between off-topic hash collisions (`<= 0.05`) and valid policy matches (`>= 0.30`), and `SUPPORT_AGENT_RETRIEVER` in `config.py` defaults to `"hybrid"`.
+  - Matching queries: `"Form AC-7"` (`0.306`), `"hall ticket withheld fee dues"` (`0.658`), `"lab record deadline"` (`0.456`).
+  - Non-matching queries (before threshold): `"best biryani near Coimbatore bus stand"` (`0.024`), `"cricket world cup score"` (`0.050`) — both return `[]` with `min_score = 0.15`.
 
 ## 4. Per-spec plan
 
@@ -30,6 +33,7 @@ For each core spec, and each stretch spec you attempt, three to five lines:
 | SPEC-02 | `chunk_markdown` never flushed the final buffer, didn't flush on heading changes (mislabeling sections), used character-slice `buffer[-overlap:]` (mid-word starts), and split by line instead of sentences. | `rag/chunker.py` | Final section flush; text under `#` title kept as own section; sentence-boundary splitting via `split_sentences`; word-boundary splitting only for single sentences > `max_chars`; whole-sentence overlap capped by `overlap` and `max_chars` with >=1 new sentence per chunk. |
 | SPEC-03 | `Agent.run_turn` only executed `response.tool_calls[0]`, tagged the tool message with `response.tool_calls[-1].id`, and raised `RuntimeError` at `max_steps`. | `agent_loop/loop.py` | Iterates all `response.tool_calls` in order using each `call.id`; on `needs_approval`, emits `SKIPPED_AWAITING_APPROVAL` tool messages for later calls; returns `STEP_LIMIT_REPLY` with status `step_limit` at `max_steps`. |
 | SPEC-04 | `parse_decision` used substring matching and checked approve before deny; `ApprovalGate` cached tool names globally across sessions; `_resolve_pending` never counted unclear replies; `AgentResult.pending_action` shared the mutable `session.pending_action` object. | `guardrails/approval.py`, `agent_loop/loop.py` | Whole-word/phrase regex with deny-first precedence; every `requires_approval` call asks every time; `deepcopy` on `pending_action` returned in `AgentResult`; `unclear_replies` cancels with `NO_CONFIRMATION` on the 3rd unclear reply. |
+| SPEC-05 | Implemented Okapi BM25 (`BM25Index`), `HybridRetriever` blending cosine + scaled BM25 with `min_score` filtering and per-section deduplication, `verify_citations`, grounding trace events in `Agent.run_turn`, and switched default retriever to `hybrid`. | `rag/bm25.py`, `rag/retriever.py`, `guardrails/grounding.py`, `agent_loop/loop.py`, `config.py` | Empty queries/corpora, zero `doc_len`/`avg_len`, off-topic queries below `min_score`, at most one chunk per `section_id`, stripping unretrieved citations, replacing answers with only invented citations with `NOT_FOUND_REPLY`. |
 | SPEC-04 | | | |
 | SPEC-05 | | | |
 | SPEC-06 | | | |
